@@ -24,6 +24,32 @@ import tty
 
 ANALOG_MAX = 4095
 
+# Finger curls (thumb, index, middle, ring, pinky), 0 = straight, 1 = fully curled
+POSES = {
+    "open": [0, 0, 0, 0, 0],
+    "fist": [1, 1, 1, 1, 1],
+    "point": [1, 0, 1, 1, 1],
+    "thumbsup": [0, 1, 1, 1, 1],
+    "peace": [1, 0, 0, 1, 1],
+    "rock": [1, 0, 1, 1, 0],
+    "ok": [0.65, 0.75, 0, 0, 0],
+    # only one finger curled: shows immediately if fingers are swapped
+    "thumb": [1, 0, 0, 0, 0],
+    "index": [0, 1, 0, 0, 0],
+    "middle": [0, 0, 1, 0, 0],
+    "ring": [0, 0, 0, 1, 0],
+    "pinky": [0, 0, 0, 0, 1],
+}
+
+# (left pose, right pose) steps of the automatic cycle
+CYCLE = [
+    ("open", "open"), ("fist", "fist"), ("open", "open"),
+    ("fist", "open"), ("open", "fist"),  # left/right check
+    ("thumb", "thumb"), ("index", "index"), ("middle", "middle"), ("ring", "ring"), ("pinky", "pinky"),
+    ("point", "point"), ("thumbsup", "thumbsup"), ("peace", "peace"), ("rock", "rock"), ("ok", "ok"),
+    ("wave", "wave"),
+]
+
 
 def encode_alpha(fingers, joy_x, joy_y, buttons, splay=None):
     # Mirrors firmware/lucidgloves-firmware/src/Encoding/AlphaEncoding.cpp
@@ -79,6 +105,12 @@ def main():
                     help="hold the calibration button (O) for 2s after this many seconds")
     ap.add_argument("--duration", type=float, help="exit after this many seconds")
     ap.add_argument("--quiet", action="store_true", help="don't print received lines")
+    ap.add_argument("--hand", choices=["left", "right"], default="right", help="which hand this glove is (pose mode)")
+    ap.add_argument("--poses", action="store_true",
+                    help="pose mode: hold recognisable hand poses (cycling), joystick centred, no buttons")
+    ap.add_argument("--hold", type=float, default=4.0, help="seconds per pose in the cycle")
+    ap.add_argument("--control", metavar="FILE",
+                    help="pose mode: read commands from FILE, e.g. 'fist', 'left point', 'right open', 'cycle', 'wave'")
     args = ap.parse_args()
 
     master, slave = os.openpty()
@@ -99,6 +131,51 @@ def main():
         path, " -> " + args.link if args.link else "", args.encoding, args.rate), flush=True)
 
     encode = encode_alpha if args.encoding == "alpha" else encode_legacy
+
+    # pose mode state
+    manual_pose = None  # None = follow the cycle
+    control_mtime = None
+    current = [0.0] * 5
+    last_announce = None
+
+    def read_control():
+        nonlocal manual_pose, control_mtime
+        if not args.control:
+            return
+        try:
+            mtime = os.stat(args.control).st_mtime_ns
+        except FileNotFoundError:
+            return
+        if mtime == control_mtime:
+            return
+        control_mtime = mtime
+        try:
+            words = open(args.control).read().split()
+        except OSError:
+            return
+        if not words:
+            return
+        hand, cmd = ("both", words[0]) if words[0] not in ("left", "right", "both") else (words[0], words[-1])
+        if hand not in ("both", args.hand):
+            return
+        if cmd == "cycle":
+            manual_pose = None
+        elif cmd in POSES or cmd == "wave":
+            manual_pose = cmd
+
+    def pose_target(t):
+        nonlocal last_announce
+        if manual_pose is not None:
+            name = manual_pose
+        else:
+            step = CYCLE[int(t / args.hold) % len(CYCLE)]
+            name = step[0] if args.hand == "left" else step[1]
+        if name != last_announce:
+            print("[%7.2fs] %s hand pose: %s" % (t, args.hand, name), flush=True)
+            last_announce = name
+        if name == "wave":
+            return [math.sin(t * 2.0 + i * 0.6) * 0.5 + 0.5 for i in range(5)]
+        return POSES[name]
     period = 1.0 / args.rate
     start = time.monotonic()
     next_send = start
@@ -112,7 +189,24 @@ def main():
             if args.duration is not None and t > args.duration:
                 break
 
-            if now >= next_send:
+            if now >= next_send and args.poses:
+                read_control()
+                target = pose_target(t)
+                # ease towards the target so pose changes look like a hand moving
+                current = [c + (g - c) * min(1.0, period * 6) for c, g in zip(current, target)]
+                fingers = [int(c * ANALOG_MAX) for c in current]
+                centre = ANALOG_MAX // 2
+                buttons = {"grab": sum(current[2:]) / 3 > 0.75, "pinch": current[0] > 0.75 and current[1] > 0.75,
+                           "trigger": current[1] > 0.75}
+                try:
+                    os.write(master, encode(fingers, centre, centre, buttons).encode())
+                    sent += 1
+                except OSError:
+                    pass
+                next_send += period
+                if next_send < now:
+                    next_send = now + period
+            elif now >= next_send:
                 if args.static is not None:
                     fingers = [args.static] * 5
                 else:

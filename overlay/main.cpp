@@ -101,11 +101,16 @@ int main() {
   vr::EVRInitError error;
   VR_Init(&error, vr::VRApplication_Background);
 
-  // The driver starts us while vrserver is still initialising, so the server may not accept clients yet.
-  for (int attempt = 0; attempt < 60 && error != vr::EVRInitError::VRInitError_None; attempt++) {
+  // The driver starts us while vrserver is still initialising, so it may refuse us for a while: until it is ready,
+  // and with wireless headsets (ALVR, Quest Link, ...) until the headset connects, which can take minutes.
+  // Keep waiting while vrserver is up; give up only once it has been unreachable for a minute.
+  int secondsWithoutServer = 0;
+  while (error != vr::EVRInitError::VRInitError_None && secondsWithoutServer < 60) {
     vr::VR_Shutdown();
-    std::this_thread::sleep_for(std::chrono::seconds(1));
+    std::this_thread::sleep_for(std::chrono::seconds(2));
     VR_Init(&error, vr::VRApplication_Background);
+    if (error == vr::EVRInitError::VRInitError_Init_NoServerForBackgroundApp) secondsWithoutServer += 2;
+    else secondsWithoutServer = 0;
   }
 
   if (error == vr::EVRInitError::VRInitError_None) {
