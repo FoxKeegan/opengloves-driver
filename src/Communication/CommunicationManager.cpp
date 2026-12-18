@@ -88,9 +88,9 @@ void CommunicationManager::WaitAttemptConnection() {
     std::this_thread::sleep_for(std::chrono::milliseconds(c_listenerWaitTime));
   }
 
-  LogMessage("Device successfully connected");
+  if (!threadActive_) return;  // stopped while waiting, nothing connected
 
-  if (!threadActive_) return;
+  LogMessage("Device successfully connected");
   // we're now connected
 
   // discard anything we set beforehand

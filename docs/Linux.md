@@ -108,9 +108,25 @@ tests/run_tests.sh
   calibration, unplug/replug, runtime settings changes, the Bluetooth failure path, the TCP gateway, and
   (`OPENGLOVES_TEST_WINE_CLIENT=...`) a Windows pipe client under Wine.
 
+## Tested in real SteamVR (Nobara, SteamVR 2.19.7, inside the sniper runtime)
+
+With an emulated right glove (`tools/glove_emulator.py`) and the driver installed through `tools/install.sh`:
+- the driver loads inside the container and registers the glove (`LucidVR` / `knuckles`, right-hand role)
+- it connects to the serial port, and force feedback sent with `tools/opengloves_ipc.py` reaches the glove
+- the overlay helper connects (after one refused attempt during SteamVR start-up, which is why it retries) and
+  reports the controller to follow; with `controller_override` the glove pose is valid and follows that device
+- saving settings from the UI sidecar reloads the driver live
+- shutdown is clean (devices deactivate, the overlay exits, `vrserver` exits gracefully)
+
+Not seen: input arriving in an application. SteamVR only routes input to a focused scene app, and with nobody wearing
+the headset no app got focus, so this needs a test in the headset.
+
+Interaction note: other hand-tracking drivers (e.g. frame-hand-tracking's `fht`) may report a hand role hint, so the
+overlay can pick a tracked hand rather than a controller to follow. Use `controller_override` to choose explicitly.
+
 ## Not verified (no hardware here)
 
 - Real gloves over USB serial. The termios path is exercised through a pty, which behaves like a CDC-ACM/USB-UART
   port except for real-world baud and DTR-reset timing.
 - Real Bluetooth gloves. BlueZ name lookup works against a real BlueZ, but RFCOMM connect/stream is untested.
-- Loading inside a real SteamVR session, and the Proton launch wrapper with a real game.
+- The Proton launch wrapper with a real game.
