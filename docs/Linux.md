@@ -108,6 +108,24 @@ tests/run_tests.sh
   calibration, unplug/replug, runtime settings changes, the Bluetooth failure path, the TCP gateway, and
   (`OPENGLOVES_TEST_WINE_CLIENT=...`) a Windows pipe client under Wine.
 
+## Picking up your controllers while wearing the gloves
+
+New in this port, on Windows too: pick up a controller with a glove on and that controller gets the hand; put it
+down and the glove takes the hand back. The idea and its timings come from UmeFrame's hand tracking driver (MIT).
+
+- **Picked up:** the glove's palm is within `controller_handover_radius` (default 0.15 m) of that hand's controller,
+  with middle, ring and pinky curled at least `controller_handover_grip_curl` (default 0.4). An open hand brushing past
+  doesn't count. If the glove's own pose is unknown, a moving controller counts as picked up.
+- **Put down:** the controller lies still (within 2 mm and 1 degree for 0.4 s) and the hand is seen away from it for
+  0.3 s. A controller held still while aiming stays in the hand, and a controller that briefly loses tracking is ignored.
+- **The controller for a hand:** another driver's device of class Controller with that hand's role hint, or "left"/
+  "right" in its name. The device the glove follows is never a candidate, and neither is UmeFrame's hand
+  (`FHT-HAND*`).
+- **How:** the glove drops its hand selection priority and reports itself disconnected, which is the only way to make
+  SteamVR re-pick the device for a hand. Every handover makes SteamVR reload every app's input bindings, and it
+  breaks after ~180 of them until restarted, so the detection is deliberately sticky. The log counts role changes.
+- **Turning it off:** set `"controller_handover": false` in `pose_settings`.
+
 ## Tested in real SteamVR (Nobara, SteamVR 2.19.7, inside the sniper runtime)
 
 With an emulated right glove (`tools/glove_emulator.py`) and the driver installed through `tools/install.sh`:

@@ -7,6 +7,8 @@
 //     --haptic-at S             inject a haptic vibration event on every device after S seconds
 //     --reload-at S             inject VREvent_OtherSectionSettingChanged after S seconds (applies --set-later values)
 //     --set-later section.key=value   setting applied right before the reload event
+//     --held-controller         add a right-hand controller (device 12) that is picked up at the right glove's palm
+//                               at --pick-up-at S (default 2) and put back on a table at --put-down-at S (default 5)
 //     --expect-input            exit 1 unless every device received skeleton and input updates
 //     --quiet                   don't print the periodic input summary
 //
@@ -182,6 +184,13 @@ static std::atomic<bool> g_exiting = false;
 
 static constexpr vr::PropertyContainerHandle_t c_containerBase = 0x1000;
 
+// --held-controller: a right-hand controller from another driver at device index 12, scripted to lie on a table, be
+// held at the right glove's palm (device 11's position when the glove follows it with zero offsets), then be put back.
+static bool g_heldController = false;
+static constexpr uint32_t c_heldControllerIndex = 12;
+static std::chrono::steady_clock::time_point g_start = std::chrono::steady_clock::now();
+static double g_pickUpAt = 2.0, g_putDownAt = 5.0;
+
 static std::string PropName(vr::ETrackedDeviceProperty p) {
   switch (p) {
     case vr::Prop_SerialNumber_String: return "SerialNumber";
@@ -199,8 +208,33 @@ static std::string PropName(vr::ETrackedDeviceProperty p) {
 
 class MockProperties : public vr::IVRProperties {
  public:
-  vr::ETrackedPropertyError ReadPropertyBatch(vr::PropertyContainerHandle_t, vr::PropertyRead_t* batch, uint32_t count) override {
-    for (uint32_t i = 0; i < count; i++) batch[i].eError = vr::TrackedProp_UnknownProperty;
+  vr::ETrackedPropertyError ReadPropertyBatch(vr::PropertyContainerHandle_t container, vr::PropertyRead_t* batch, uint32_t count) override {
+    for (uint32_t i = 0; i < count; i++) {
+      vr::PropertyRead_t& r = batch[i];
+      r.eError = vr::TrackedProp_UnknownProperty;
+      if (!g_heldController || container != c_containerBase + c_heldControllerIndex) continue;
+      auto setInt = [&](int32_t v) {
+        r.unTag = vr::k_unInt32PropertyTag;
+        r.unRequiredBufferSize = sizeof v;
+        if (r.unBufferSize >= sizeof v) memcpy(r.pvBuffer, &v, sizeof v), r.eError = vr::TrackedProp_Success;
+        else r.eError = vr::TrackedProp_BufferTooSmall;
+      };
+      auto setString = [&](const char* v) {
+        r.unTag = vr::k_unStringPropertyTag;
+        r.unRequiredBufferSize = strlen(v) + 1;
+        if (r.unBufferSize >= r.unRequiredBufferSize) memcpy(r.pvBuffer, v, r.unRequiredBufferSize), r.eError = vr::TrackedProp_Success;
+        else r.eError = vr::TrackedProp_BufferTooSmall;
+      };
+      switch (r.prop) {
+        case vr::Prop_DeviceClass_Int32: setInt(vr::TrackedDeviceClass_Controller); break;
+        case vr::Prop_ControllerRoleHint_Int32: setInt(vr::TrackedControllerRole_RightHand); break;
+        case vr::Prop_ManufacturerName_String: setString("Valve"); break;
+        case vr::Prop_SerialNumber_String: setString("MOCK-CONTROLLER-R"); break;
+        case vr::Prop_ModelNumber_String: setString("Mock Controller Right"); break;
+        case vr::Prop_ControllerType_String: setString("mock_controller"); break;
+        default: break;
+      }
+    }
     return vr::TrackedProp_Success;
   }
 
@@ -222,6 +256,8 @@ class MockProperties : public vr::IVRProperties {
           default: value = "<tag " + std::to_string(w.unTag) + ">";
         }
       }
+      if (w.prop == vr::Prop_ControllerHandSelectionPriority_Int32 && g_devices[idx].props.count(w.prop) && g_devices[idx].props[w.prop] != value)
+        Print("[prop] %s hand selection priority %s -> %s\n", g_devices[idx].serial.c_str(), g_devices[idx].props[w.prop].c_str(), value.c_str());
       g_devices[idx].props[w.prop] = value;
       batch[i].eError = vr::TrackedProp_Success;
       batch[i].eSetError = vr::TrackedProp_Success;
@@ -346,6 +382,8 @@ class MockServerDriverHost : public vr::IVRServerDriverHost {
     std::lock_guard lock(g_stateMutex);
     if (size != sizeof(vr::DriverPose_t)) Print("!! pose struct size %u\n", size);
     if (which >= 1 && which <= g_devices.size()) {
+      if (g_devices[which - 1].poseUpdates > 0 && g_devices[which - 1].lastPose.deviceIsConnected != pose.deviceIsConnected)
+        Print("[pose] %s reports %s\n", g_devices[which - 1].serial.c_str(), pose.deviceIsConnected ? "connected" : "disconnected");
       g_devices[which - 1].lastPose = pose;
       g_devices[which - 1].poseUpdates++;
     }
@@ -378,6 +416,25 @@ class MockServerDriverHost : public vr::IVRServerDriverHost {
         poses[i].eTrackingResult = vr::TrackingResult_Running_OK;
         poses[i].mDeviceToAbsoluteTracking.m[0][3] = i == 10 ? -0.3f : 0.3f;
         poses[i].mDeviceToAbsoluteTracking.m[1][3] = 1.0f;
+      }
+      if (g_heldController && i == c_heldControllerIndex) {
+        const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - g_start).count();
+        poses[i].bPoseIsValid = true;
+        poses[i].bDeviceIsConnected = true;
+        poses[i].eTrackingResult = vr::TrackingResult_Running_OK;
+        if (t >= g_pickUpAt && t < g_putDownAt) {
+          // in the hand: at the palm, moving a little
+          const double wobble = 0.01 * std::sin(t * 6.0);
+          poses[i].mDeviceToAbsoluteTracking.m[0][3] = 0.3f + static_cast<float>(wobble);
+          poses[i].mDeviceToAbsoluteTracking.m[1][3] = 1.0f;
+          poses[i].mDeviceToAbsoluteTracking.m[2][3] = 0.03f;
+          poses[i].vVelocity.v[0] = static_cast<float>(0.06 * std::cos(t * 6.0));
+        } else {
+          // on the table, half a metre away, perfectly still
+          poses[i].mDeviceToAbsoluteTracking.m[0][3] = 0.3f;
+          poses[i].mDeviceToAbsoluteTracking.m[1][3] = 0.8f;
+          poses[i].mDeviceToAbsoluteTracking.m[2][3] = -0.5f;
+        }
       }
     }
   }
@@ -503,6 +560,9 @@ int main(int argc, char** argv) {
     else if (a == "--reload-at" && i + 1 < argc) reloadAt = atof(argv[++i]);
     else if (a == "--expect-input") expectInput = true;
     else if (a == "--quiet") quiet = true;
+    else if (a == "--held-controller") g_heldController = true;
+    else if (a == "--pick-up-at" && i + 1 < argc) g_pickUpAt = atof(argv[++i]);
+    else if (a == "--put-down-at" && i + 1 < argc) g_putDownAt = atof(argv[++i]);
     else {
       fprintf(stderr, "unknown argument %s\n", a.c_str());
       return 2;

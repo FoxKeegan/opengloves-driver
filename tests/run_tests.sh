@@ -127,6 +127,38 @@ N=$(grep -c "Successfully connected to device ($WORK/right)" "$WORK/t8b.log")
 check_not "no 'busy' error on reopen" "$WORK/t8b.log" "Device or resource busy"
 kill %1 2>/dev/null; wait 2>/dev/null
 
+# glove follows device 11 with no offset, so its palm is where the scripted controller is held
+HANDOVER_ARGS=(--held-controller --set driver_openglove.left_enabled=false --set pose_settings.controller_override=true
+  --set pose_settings.controller_override_right=11 --set pose_settings.right_x_offset_position=0
+  --set pose_settings.right_y_offset_position=0 --set pose_settings.right_z_offset_position=0)
+
+echo "== controller handover: a controller picked up with a closed hand takes the hand, put down gives it back"
+echo fist > "$WORK/pose-control"
+emulator right --duration 10 --poses --hand right --control "$WORK/pose-control"
+host t8c.log --seconds 8 "${HANDOVER_ARGS[@]}" --set communication_serial.right_port="$WORK/right"
+check "controller for the right hand found" "$WORK/t8c.log" "right controller found \(device 12"
+check "glove gives up the hand when the controller is picked up" "$WORK/t8c.log" "picked up .*gives up the hand role"
+check "glove drops its hand priority" "$WORK/t8c.log" "hand selection priority 2147483647 -> -1000"
+check "glove reports disconnected while yielded" "$WORK/t8c.log" "LHR-E217CD01 reports disconnected"
+check "glove takes the hand back when the controller is put down" "$WORK/t8c.log" "put down .*takes back the hand role"
+N=$(grep -c "role changes so far" "$WORK/t8c.log")
+[ "$N" -eq 2 ] && pass "exactly two role changes" || fail "$N role changes (expected 2)"
+kill %1 2>/dev/null; wait 2>/dev/null
+
+echo "== controller handover: an open hand at the controller doesn't take it"
+echo open > "$WORK/pose-control"
+emulator right --duration 10 --poses --hand right --control "$WORK/pose-control"
+host t8d.log --seconds 7 "${HANDOVER_ARGS[@]}" --set communication_serial.right_port="$WORK/right"
+check_not "no handover with an open hand" "$WORK/t8d.log" "gives up the hand role"
+kill %1 2>/dev/null; wait 2>/dev/null
+
+echo "== controller handover can be turned off"
+echo fist > "$WORK/pose-control"
+emulator right --duration 10 --poses --hand right --control "$WORK/pose-control"
+host t8e.log --seconds 7 "${HANDOVER_ARGS[@]}" --set communication_serial.right_port="$WORK/right" --set pose_settings.controller_handover=false
+check_not "no handover when turned off" "$WORK/t8e.log" "Controller handover"
+kill %1 2>/dev/null; wait 2>/dev/null
+
 echo "== missing port is reported once, not spammed"
 host t9.log --seconds 3 --set driver_openglove.left_enabled=false --set communication_serial.right_port=/dev/does-not-exist
 N=$(grep -c "No such file or directory" "$WORK/t9.log")

@@ -1,4 +1,5 @@
 #pragma once
+#include "ControllerHandover.h"
 
 #include <variant>
 
@@ -89,6 +90,7 @@ struct VRPoseConfiguration {
   int controllerIdOverride;
   bool controllerOverrideEnabled;
   bool calibrationButtonEnabled;
+  VRHandoverConfiguration handover;
 
   bool operator==(const VRPoseConfiguration&) const = default;
 };

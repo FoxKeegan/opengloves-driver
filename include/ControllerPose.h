@@ -27,6 +27,11 @@ class ControllerPose {
 
   bool IsCalibrating() const;
 
+  // The device this glove's pose follows (k_unTrackedDeviceIndexInvalid if none yet).
+  uint32_t GetFollowedDeviceId() const {
+    return shadowControllerId_;
+  }
+
  private:
   uint32_t shadowControllerId_ = vr::k_unTrackedDeviceIndexInvalid;
 

@@ -10,6 +10,7 @@
 
 #include "Bones.h"
 #include "Communication/CommunicationManager.h"
+#include "ControllerHandover.h"
 #include "ControllerPose.h"
 #include "DeviceConfiguration.h"
 #include "ForceFeedback.h"
@@ -44,7 +45,14 @@ class DeviceDriver : public vr::ITrackedDeviceServerDriver {
   virtual void SetupProps(vr::PropertyContainerHandle_t& props) = 0;
   virtual void StartingDevice() = 0;
   virtual void StoppingDevice() = 0;
-  void PoseUpdateThread() const;
+  void PoseUpdateThread();
+
+  // controller handover: while a real controller is held in this hand, the glove gives up the hand role
+  void SetYielded(bool yielded, const std::string& reason);
+  std::unique_ptr<ControllerHandover> handover_;
+  std::atomic<bool> yielded_ = false;
+  std::atomic<float> gripCurl_ = 0.0f;
+  int roleChanges_ = 0;
 
  private:
   void SetupDeviceComponents();

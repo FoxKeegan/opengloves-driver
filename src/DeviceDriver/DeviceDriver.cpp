@@ -65,7 +65,11 @@ void* DeviceDriver::GetComponent(const char* pchComponentNameAndVersion) {
 }
 
 vr::DriverPose_t DeviceDriver::GetPose() {
-  if (isActive_) return controllerPose_->UpdatePose();
+  if (isActive_) {
+    vr::DriverPose_t pose = controllerPose_->UpdatePose();
+    if (yielded_) pose.deviceIsConnected = false;
+    return pose;
+  }
 
   return vr::DriverPose_t{0};
 }
@@ -82,15 +86,35 @@ bool DeviceDriver::IsActive() {
   return isRunning_;
 }
 
-void DeviceDriver::PoseUpdateThread() const {
+void DeviceDriver::PoseUpdateThread() {
+  auto nextHandoverCheck = std::chrono::steady_clock::now();
+
   while (isActive_) {
     vr::DriverPose_t pose = controllerPose_->UpdatePose();
+
+    if (handover_ != nullptr && std::chrono::steady_clock::now() >= nextHandoverCheck) {
+      nextHandoverCheck = std::chrono::steady_clock::now() + std::chrono::milliseconds(10);
+      const bool held = handover_->Update(pose, gripCurl_, deviceId_, controllerPose_->GetFollowedDeviceId());
+      if (held != yielded_) SetYielded(held, handover_->Reason());
+    }
+
+    // SteamVR only re-picks the device for a hand when one connects or disconnects, so "disconnect" while yielded
+    if (yielded_) pose.deviceIsConnected = false;
     vr::VRServerDriverHost()->TrackedDevicePoseUpdated(deviceId_, pose, sizeof(vr::DriverPose_t));
 
     std::this_thread::sleep_for(std::chrono::milliseconds(2));
   }
 
   DriverLog("Closing pose thread...");
+}
+
+void DeviceDriver::SetYielded(const bool yielded, const std::string& reason) {
+  yielded_ = yielded;
+  const vr::PropertyContainerHandle_t props = vr::VRProperties()->TrackedDeviceToPropertyContainer(deviceId_);
+  vr::VRProperties()->SetInt32Property(props, vr::Prop_ControllerHandSelectionPriority_Int32, yielded ? -1000 : 2147483647);
+  roleChanges_++;
+  DriverLog("Controller handover: %s; the %s glove %s the hand role (%d role changes so far, SteamVR breaks input after ~180)",
+            reason.c_str(), IsRightHand() ? "right" : "left", yielded ? "gives up" : "takes back", roleChanges_);
 }
 
 bool DeviceDriver::IsRightHand() const {
@@ -187,6 +211,8 @@ void DeviceDriver::SetupDeviceComponents() {
 
   communicationManager_->BeginListener([&](VRInputData data) {
     try {
+      gripCurl_ = (BoneAnimator::GetAverageCurlValue(data.flexion[2]) + BoneAnimator::GetAverageCurlValue(data.flexion[3]) +
+                   BoneAnimator::GetAverageCurlValue(data.flexion[4])) / 3.0f;
       boneAnimator_->ComputeSkeletonTransforms(handTransforms_, data, IsRightHand());
       vr::VRDriverInput()->UpdateSkeletonComponent(skeletalComponentHandle_, vr::VRSkeletalMotionRange_WithoutController, handTransforms_, NUM_BONES);
       vr::VRDriverInput()->UpdateSkeletonComponent(skeletalComponentHandle_, vr::VRSkeletalMotionRange_WithController, handTransforms_, NUM_BONES);
@@ -205,6 +231,11 @@ void DeviceDriver::SetupDeviceComponents() {
       DebugDriverLog("Exception caught while parsing comm data");
     }
   });
+
+  handover_ = configuration_.poseConfiguration.handover.enabled
+                  ? std::make_unique<ControllerHandover>(configuration_.role, configuration_.poseConfiguration.handover)
+                  : nullptr;
+  if (handover_ == nullptr && yielded_) SetYielded(false, "controller handover turned off");
 
   poseUpdateThread_ = std::thread(&DeviceDriver::PoseUpdateThread, this);
 }

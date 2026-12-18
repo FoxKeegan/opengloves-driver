@@ -87,7 +87,17 @@ static VRPoseConfiguration GetPoseConfiguration(bool isRightHand) {
           : -1;
   const bool calibrationButtonEnabled = vr::VRSettings()->GetBool(c_poseSettingsSection, "hardware_calibration_button_enabled");
 
-  return {offsetVector, angleOffsetQuaternion, poseTimeOffset, controllerIdOverride, controllerOverrideEnabled, calibrationButtonEnabled};
+  // let a held controller take over the hand (see ControllerHandover.h)
+  vr::EVRSettingsError settingsError = vr::VRSettingsError_None;
+  bool handoverEnabled = vr::VRSettings()->GetBool(c_poseSettingsSection, "controller_handover", &settingsError);
+  if (settingsError != vr::VRSettingsError_None) handoverEnabled = true;
+  float handoverRadius = vr::VRSettings()->GetFloat(c_poseSettingsSection, "controller_handover_radius", &settingsError);
+  if (settingsError != vr::VRSettingsError_None || handoverRadius <= 0) handoverRadius = 0.15f;
+  float handoverGripCurl = vr::VRSettings()->GetFloat(c_poseSettingsSection, "controller_handover_grip_curl", &settingsError);
+  if (settingsError != vr::VRSettingsError_None) handoverGripCurl = 0.4f;
+  const VRHandoverConfiguration handover{handoverEnabled, handoverRadius, handoverGripCurl};
+
+  return {offsetVector, angleOffsetQuaternion, poseTimeOffset, controllerIdOverride, controllerOverrideEnabled, calibrationButtonEnabled, handover};
 }
 
 static VRDeviceConfiguration GetDeviceConfiguration(const vr::ETrackedControllerRole& role) {
