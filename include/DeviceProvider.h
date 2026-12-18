@@ -7,6 +7,9 @@
 #include "DeviceConfiguration.h"
 #include "DeviceDriver/DeviceDriver.h"
 #include "openvr_driver.h"
+#ifndef _WIN32
+#include "Util/IpcTcpGateway_Linux.h"
+#endif
 /**
 This class instantiates all the device drivers you have, meaning if you've
 created multiple drivers for multiple different controllers, this class will
@@ -61,4 +64,8 @@ class DeviceProvider : public vr::IServerTrackedDeviceProvider {
 
   std::map<vr::ETrackedControllerRole, std::unique_ptr<DeviceDriver>> devices_;
   std::map<vr::ETrackedControllerRole, VRDriverConfiguration> deviceConfigurations_;
+
+#ifndef _WIN32
+  IpcTcpGateway tcpGateway_;
+#endif
 };

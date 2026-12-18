@@ -128,6 +128,37 @@ host t10.log --seconds 3 --set driver_openglove.left_enabled=false --set driver_
 check "bluetooth manager selected" "$WORK/t10.log" "Using bluetooth serial communication"
 check "clean shutdown with bluetooth" "$WORK/t10.log" "\[host\] done"
 
+echo "== TCP gateway for Wine/Proton programs"
+emulator right --duration 8
+( sleep 1.5
+  python3 -I - <<'PY'
+import socket, struct
+s = socket.create_connection(("127.0.0.1", 52062)); s.sendall(b"vrapplication/ffb/curl/right\n" + struct.pack("<5h", 7, 8, 9, 10, 11)); s.close()
+s = socket.create_connection(("127.0.0.1", 52062)); s.sendall(b"GET / HTTP/1.1\r\n\r\n"); s.close()
+PY
+) &
+host t11.log --seconds 4 --set driver_openglove.left_enabled=false --set communication_serial.right_port="$WORK/right"
+sleep 0.3
+check "gateway relayed force feedback" "$WORK/right.log" "force feedback thumb..pinky = 7 8 9 10 11"
+check "gateway rejected non-OpenGloves request" "$WORK/t11.log" "rejected endpoint name"
+kill %1 2>/dev/null; wait 2>/dev/null
+
+BRIDGE="$ROOT/tools/proton-bridge/opengloves_pipe_bridge.exe"
+if command -v wine >/dev/null && [ -f "$BRIDGE" ] && [ -n "${OPENGLOVES_TEST_WINE_CLIENT:-}" ]; then
+  echo "== Wine named pipe bridge (client: $OPENGLOVES_TEST_WINE_CLIENT)"
+  export WINEPREFIX="$WORK/wineprefix" WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml="
+  timeout 120 wineboot -i >/dev/null 2>&1
+  emulator right --duration 14
+  host t12.log --seconds 12 --set driver_openglove.left_enabled=false --set communication_serial.right_port="$WORK/right" &
+  sleep 1; timeout 11 wine "$BRIDGE" > "$WORK/bridge.log" 2>&1 &
+  sleep 3; timeout 8 wine "$OPENGLOVES_TEST_WINE_CLIENT" >/dev/null 2>&1
+  wait %2 2>/dev/null; wineserver -k 2>/dev/null
+  check "windows pipe client reached the glove through the bridge" "$WORK/right.log" "force feedback thumb..pinky = 111 222 333 444 555"
+  kill %1 2>/dev/null; wait 2>/dev/null
+else
+  echo "== Wine named pipe bridge: skipped (needs wine, the built bridge and OPENGLOVES_TEST_WINE_CLIENT)"
+fi
+
 echo
 echo "passed $PASS, failed $FAIL"
 [ "$FAIL" -eq 0 ]

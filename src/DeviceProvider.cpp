@@ -38,6 +38,11 @@ vr::EVRInitError DeviceProvider::Init(vr::IVRDriverContext* pDriverContext) {
     return vr::VRInitError_Init_FileNotFound;
   }
 
+#ifndef _WIN32
+  // lets Windows programs under Wine/Proton reach the named-pipe endpoints (see tools/proton-bridge)
+  tcpGateway_.Start();
+#endif
+
   InitialiseDeviceDriver(vr::ETrackedControllerRole::TrackedControllerRole_LeftHand);
   InitialiseDeviceDriver(vr::ETrackedControllerRole::TrackedControllerRole_RightHand);
 
@@ -77,7 +82,11 @@ std::unique_ptr<DeviceDriver> DeviceProvider::InstantiateDeviceDriver(const VRDr
   return std::make_unique<KnuckleDeviceDriver>(configuration.deviceConfiguration);
 }
 
-void DeviceProvider::Cleanup() {}
+void DeviceProvider::Cleanup() {
+#ifndef _WIN32
+  tcpGateway_.Stop();
+#endif
+}
 
 const char* const* DeviceProvider::GetInterfaceVersions() {
   return vr::k_InterfaceVersions;
