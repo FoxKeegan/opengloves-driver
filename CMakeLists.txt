@@ -123,6 +123,25 @@ add_custom_command(
         $<TARGET_FILE_DIR:${OPENGLOVE_PROJECT}>/${DRIVER_NAME}
 )
 
+if(NOT WIN32)
+    add_custom_command(
+            TARGET ${OPENGLOVE_PROJECT}
+            POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -DSETTINGS_FILE=$<TARGET_FILE_DIR:${OPENGLOVE_PROJECT}>/${DRIVER_NAME}/resources/settings/default.vrsettings
+            -P ${CMAKE_SOURCE_DIR}/cmake/LinuxDefaultSettings.cmake
+    )
+
+    # Bluetooth helper: lists devices BlueZ knows, to find the glove's name/address
+    add_executable(opengloves_bt_list tools/src/bt_list.cpp src/Communication/BluezDevices_Linux.cpp)
+    target_include_directories(opengloves_bt_list PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include/")
+    target_link_libraries(opengloves_bt_list PRIVATE ${CMAKE_DL_LIBS})
+    if(DBUS_FOUND)
+        target_include_directories(opengloves_bt_list PRIVATE ${DBUS_INCLUDE_DIRS})
+        target_compile_definitions(opengloves_bt_list PRIVATE OPENGLOVES_HAVE_DBUS_HEADERS)
+    endif()
+    set_property(TARGET opengloves_bt_list PROPERTY CXX_STANDARD 20)
+endif()
+
 # Copy dll to output folder
 add_custom_command(
         TARGET ${OPENGLOVE_PROJECT}
