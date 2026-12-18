@@ -35,7 +35,13 @@ vr::EVRInitError DeviceProvider::Init(vr::IVRDriverContext* pDriverContext) {
   } else if (!CreateBackgroundProcess(GetOverlayExecutablePath())) {
     DriverLog("Could not create background process: %s", GetLastErrorAsString().c_str());
 
+#ifdef _WIN32
     return vr::VRInitError_Init_FileNotFound;
+#else
+    // Without the overlay the gloves can't find the controller to follow automatically, but they still work with
+    // pose_settings.controller_override, so keep going.
+    DriverLog("Continuing without the overlay helper: set pose_settings.controller_override to choose tracked devices manually");
+#endif
   }
 
 #ifndef _WIN32

@@ -101,6 +101,13 @@ int main() {
   vr::EVRInitError error;
   VR_Init(&error, vr::VRApplication_Background);
 
+  // The driver starts us while vrserver is still initialising, so the server may not accept clients yet.
+  for (int attempt = 0; attempt < 60 && error != vr::EVRInitError::VRInitError_None; attempt++) {
+    vr::VR_Shutdown();
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    VR_Init(&error, vr::VRApplication_Background);
+  }
+
   if (error == vr::EVRInitError::VRInitError_None) {
     auto leftControllerThread = std::thread(&DiscoverControllerThread, vr::ETrackedControllerRole::TrackedControllerRole_LeftHand);
 
