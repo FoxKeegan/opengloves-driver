@@ -13,6 +13,7 @@ Build/
 
 CMakeCache.txt
 cmake_install.cmake
-clion_build/build/
+clion_build/
+build/
 tools/proton-bridge/*.exe
 tools/proton-bridge/*.pdb
