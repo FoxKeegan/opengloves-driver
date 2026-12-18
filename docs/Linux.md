@@ -136,8 +136,9 @@ With an emulated right glove (`tools/glove_emulator.py`) and the driver installe
 - saving settings from the UI sidecar reloads the driver live
 - shutdown is clean (devices deactivate, the overlay exits, `vrserver` exits gracefully)
 
-Not seen: input arriving in an application. SteamVR only routes input to a focused scene app, and with nobody wearing
-the headset no app got focus, so this needs a test in the headset.
+In VRChat (Steam Frame over Steam Link, emulated gloves following the headset): both hands follow every finger pose on
+the avatar, the gloves drive VRChat's Index controller bindings, and picking up a Frame controller with a glove on hands
+it the hand and gives it back when put down.
 
 Interaction note: other hand-tracking drivers (e.g. frame-hand-tracking's `fht`) may report a hand role hint, so the
 overlay can pick a tracked hand rather than a controller to follow. Use `controller_override` to choose explicitly.
