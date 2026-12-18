@@ -6,6 +6,7 @@
 #include "Communication/NamedPipeCommunicationManager.h"
 #include "Communication/SerialCommunicationManager.h"
 #include "DriverLog.h"
+#include "Util/Platform.h"
 #include "Encode/AlphaEncodingManager.h"
 #include "Encode/LegacyEncodingManager.h"
 
@@ -172,7 +173,7 @@ void DeviceDriver::SetupDeviceComponents() {
 
   controllerPose_ = std::make_unique<ControllerPose>(configuration_.role, std::string(c_deviceManufacturer), configuration_.poseConfiguration);
 
-  boneAnimator_ = std::make_unique<BoneAnimator>(GetDriverPath() + R"(\resources\anims\glove_anim.glb)");
+  boneAnimator_ = std::make_unique<BoneAnimator>(GetDriverResourcePath("resources/anims/glove_anim.glb"));
   boneAnimator_->LoadDefaultSkeletonByHand(handTransforms_, configuration_.role == vr::ETrackedControllerRole::TrackedControllerRole_RightHand);
 
   ffbProvider_ = std::make_unique<FFBListener>(

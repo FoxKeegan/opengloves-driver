@@ -7,7 +7,7 @@
 
 #include "DriverLog.h"
 #include "Util/Logic.h"
-#include "Util/Windows.h"
+#include "Util/Platform.h"
 
 BTSerialCommunicationManager::BTSerialCommunicationManager(
     const VRCommunicationConfiguration& configuration, std::unique_ptr<EncodingManager> encodingManager)

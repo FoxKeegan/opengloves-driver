@@ -1,6 +1,8 @@
 #pragma once
 
+#ifdef _WIN32
 #include <Windows.h>
+#endif
 
 #include <atomic>
 #include <memory>
@@ -28,6 +30,8 @@ class SerialCommunicationManager : public CommunicationManager {
 
  private:
   bool PurgeBuffer() const;
+
+#ifdef _WIN32
   bool SetCommunicationTimeout(
       unsigned long ReadIntervalTimeout,
       unsigned long ReadTotalTimeoutMultiplier,
@@ -42,4 +46,18 @@ class SerialCommunicationManager : public CommunicationManager {
   std::atomic<HANDLE> hSerial_;
 
   DWORD lastError_;
+#else
+  bool ConfigurePort();
+
+  VRCommunicationSerialConfiguration serialConfiguration_;
+
+  std::atomic<bool> isConnected_;
+
+  std::atomic<int> fd_;
+
+  // bytes received but not yet consumed (we read in chunks, packets are newline delimited)
+  std::string readBuffer_;
+
+  int lastErrno_;
+#endif
 };

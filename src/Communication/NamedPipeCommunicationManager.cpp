@@ -3,6 +3,9 @@
 #include <regex>
 #include <utility>
 
+#include "DriverLog.h"
+#include "Util/Platform.h"
+
 NamedPipeCommunicationManager::NamedPipeCommunicationManager(const VRCommunicationConfiguration& configuration)
     : CommunicationManager(configuration), namedPipeConfiguration_(std::get<VRCommunicationNamedPipeConfiguration>(configuration.configuration)){};
 

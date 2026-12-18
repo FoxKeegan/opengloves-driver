@@ -59,6 +59,8 @@ struct VRCommunicationSerialConfiguration {
 
 struct VRCommunicationBTSerialConfiguration {
   std::string name;
+  // RFCOMM channel (Linux only, Windows discovers it through SDP). 0 = probe channels until one accepts.
+  int channel;
 
   bool operator==(const VRCommunicationBTSerialConfiguration&) const = default;
 };

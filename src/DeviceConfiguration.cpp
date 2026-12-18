@@ -49,7 +49,11 @@ static VRCommunicationConfiguration GetCommunicationConfiguration(const bool isR
     case VRCommunicationProtocol::BtSerial: {
       const std::string name = settingHelper.GetString(c_btserialCommunicationSettingsSection, isRightHand ? "right_name" : "left_name");
 
-      return {VRCommunicationProtocol::BtSerial, encodingConfiguration, feedbackEnabled, VRCommunicationBTSerialConfiguration{name}};
+      vr::EVRSettingsError channelError = vr::VRSettingsError_None;
+      int channel = vr::VRSettings()->GetInt32(c_btserialCommunicationSettingsSection, "rfcomm_channel", &channelError);
+      if (channelError != vr::VRSettingsError_None) channel = 0;
+
+      return {VRCommunicationProtocol::BtSerial, encodingConfiguration, feedbackEnabled, VRCommunicationBTSerialConfiguration{name, channel}};
     }
 
     default:

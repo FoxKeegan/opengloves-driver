@@ -1,6 +1,10 @@
 #pragma once
+#ifdef _WIN32
 #include <Windows.h>
+#endif
 #include <openvr.h>
+
+#include <string>
 
 struct ControllerPipeData {
   short controllerId;
@@ -18,5 +22,9 @@ class PipeHelper {
 
  private:
   std::string pipeName_;
+#ifdef _WIN32
   HANDLE pipeHandle_;
+#else
+  int socketFd_;
+#endif
 };

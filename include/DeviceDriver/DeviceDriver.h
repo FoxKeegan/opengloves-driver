@@ -1,7 +1,9 @@
 #pragma once
 
+#ifdef _WIN32
 #undef _WINSOCKAPI_
 #define _WINSOCKAPI_
+#endif
 
 #include <memory>
 #include <string>

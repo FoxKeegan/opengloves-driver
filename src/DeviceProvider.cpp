@@ -1,12 +1,11 @@
 #include <DeviceProvider.h>
-#include <Windows.h>
 
 #include <string>
 
 #include "DeviceDriver/KnuckleDriver.h"
 #include "DeviceDriver/LucidGloveDriver.h"
 #include "DriverLog.h"
-#include "Util/Windows.h"
+#include "Util/Platform.h"
 
 #ifndef GIT_COMMIT_HASH
 #define GIT_COMMIT_HASH "?"
@@ -28,7 +27,7 @@ vr::EVRInitError DeviceProvider::Init(vr::IVRDriverContext* pDriverContext) {
   DriverLog("Built from: %s", commitHash.substr(0, 10).c_str());
 
   // Create background process for the overlay (used for finding controllers to bind to for tracking)
-  if (!CreateBackgroundProcess(driverPath + R"(\bin\win64\openglove_overlay.exe)")) {
+  if (!CreateBackgroundProcess(GetOverlayExecutablePath())) {
     DriverLog("Could not create background process: %s", GetLastErrorAsString().c_str());
 
     return vr::VRInitError_Init_FileNotFound;
@@ -68,6 +67,9 @@ std::unique_ptr<DeviceDriver> DeviceProvider::InstantiateDeviceDriver(const VRDr
       return std::make_unique<LucidGloveDeviceDriver>(configuration.deviceConfiguration);
     }
   }
+
+  DriverLog("Unknown device type, using knuckles device driver");
+  return std::make_unique<KnuckleDeviceDriver>(configuration.deviceConfiguration);
 }
 
 void DeviceProvider::Cleanup() {}

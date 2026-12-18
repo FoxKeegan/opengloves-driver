@@ -1,4 +1,4 @@
-#include "Util/Windows.h"
+#include "Util/Platform.h"
 
 #include <Windows.h>
 
@@ -60,4 +60,15 @@ std::string GetLastErrorAsString() {
   LocalFree(messageBuffer);
 
   return message;
+}
+
+std::string GetDriverResourcePath(const std::string& relativePath) {
+  std::string nativePath = relativePath;
+  for (char& c : nativePath)
+    if (c == '/') c = '\\';
+  return GetDriverPath() + "\\" + nativePath;
+}
+
+std::string GetOverlayExecutablePath() {
+  return GetDriverPath() + R"(\bin\win64\openglove_overlay.exe)";
 }

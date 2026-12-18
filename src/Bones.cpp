@@ -75,6 +75,8 @@ static HandSkeletonBone GetRootFingerBoneFromFingerIndex(const FingerIndex& fing
       return HandSkeletonBone::RingFinger0;
     case FingerIndex::PinkyFinger:
       return HandSkeletonBone::PinkyFinger0;
+    default:
+      return HandSkeletonBone::Root;
   }
 }
 

@@ -4,7 +4,7 @@
 #include <map>
 #include <sstream>
 
-static enum class VRCommDataAlphaEncodingKey : int {
+enum class VRCommDataAlphaEncodingKey : int {
   FinSplayThumb,
   FinSplayIndex,
   FinSplayMiddle,
