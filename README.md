@@ -1,3 +1,5 @@
+> **Linux:** this branch builds natively on Linux. See [docs/Linux.md](docs/Linux.md).
+
 # OpenGloves Driver [![Steam Badge]][Steam] [![Discord Badge]][Discord]
 
 A **SteamVR (OpenVR)** driver for VR Gloves and DIY Hardware.<br>
