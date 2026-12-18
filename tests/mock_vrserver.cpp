@@ -297,9 +297,18 @@ class MockDriverInput : public vr::IVRDriverInput {
     return Create(c, n, h, Component::Skeleton);
   }
   vr::EVRInputError UpdateSkeletonComponent(
-      vr::VRInputComponentHandle_t h, vr::EVRSkeletalMotionRange, const vr::VRBoneTransform_t* t, uint32_t count) override {
+      vr::VRInputComponentHandle_t h, vr::EVRSkeletalMotionRange range, const vr::VRBoneTransform_t* t, uint32_t count) override {
     std::lock_guard lock(g_stateMutex);
     if (Component* c = Get(h)) {
+      if (getenv("MOCK_DUMP_BONES") && c->updates % 100 == 0 && count == 31) {
+        std::string line;
+        char buf[96];
+        for (int b : {2, 3, 7, 8, 12, 17, 22}) {  // thumb1/2, index1/2, middle1, ring1, pinky1
+          snprintf(buf, sizeof buf, " b%d=(%.2f %.2f %.2f %.2f)", b, t[b].orientation.w, t[b].orientation.x, t[b].orientation.y, t[b].orientation.z);
+          line += buf;
+        }
+        Print("[bones] %s range=%d%s\n", c->device.c_str(), (int)range, line.c_str());
+      }
       if (count != 31) Print("!! skeleton update with %u bones\n", count);
       for (uint32_t i = 0; i < count && i < 31; i++) {
         const auto& q = t[i].orientation;

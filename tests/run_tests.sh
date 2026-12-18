@@ -117,6 +117,16 @@ check "settings change detected" "$WORK/t8.log" "affects: right hand"
 check "connected to new port" "$WORK/t8.log" "Successfully connected to device \($WORK/b\)"
 kill %1 %2 2>/dev/null; wait 2>/dev/null
 
+echo "== settings change that keeps the same port (e.g. moving the hand) reconnects to it"
+emulator right --duration 10
+host t8b.log --seconds 6 --reload-at 2 --set driver_openglove.left_enabled=false \
+  --set communication_serial.right_port="$WORK/right" --set-later pose_settings.right_y_offset_position=0.1
+check "device components restarted" "$WORK/t8b.log" "Restarted device components successfully"
+N=$(grep -c "Successfully connected to device ($WORK/right)" "$WORK/t8b.log")
+[ "$N" -ge 2 ] && pass "reopened the same port after the restart" || fail "same port opened $N times (expected 2)"
+check_not "no 'busy' error on reopen" "$WORK/t8b.log" "Device or resource busy"
+kill %1 2>/dev/null; wait 2>/dev/null
+
 echo "== missing port is reported once, not spammed"
 host t9.log --seconds 3 --set driver_openglove.left_enabled=false --set communication_serial.right_port=/dev/does-not-exist
 N=$(grep -c "No such file or directory" "$WORK/t9.log")

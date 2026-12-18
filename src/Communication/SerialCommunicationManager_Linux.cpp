@@ -102,6 +102,7 @@ bool SerialCommunicationManager::Connect() {
   if (ioctl(fd_, TIOCEXCL) != 0) LogError("Could not get exclusive access to port");
 
   if (!ConfigurePort()) {
+    ioctl(fd_, TIOCNXCL);
     close(fd_);
     fd_ = -1;
     return false;
@@ -111,6 +112,7 @@ bool SerialCommunicationManager::Connect() {
   readBuffer_.clear();
 
   if (!threadActive_) {
+    ioctl(fd_, TIOCNXCL);
     close(fd_);
     fd_ = -1;
     return false;
@@ -129,6 +131,9 @@ void SerialCommunicationManager::PrepareDisconnection() {
 
 bool SerialCommunicationManager::DisconnectFromDevice() {
   const int fd = fd_.exchange(-1);
+  // Drop exclusive mode first: some ttys (ptys, ports another process keeps open) keep the flag after we close, and our
+  // own reconnect, e.g. after a settings change, would then fail with EBUSY.
+  if (fd >= 0) ioctl(fd, TIOCNXCL);
   if (fd >= 0 && close(fd) != 0) {
     LogError("Error disconnecting from device");
   }
