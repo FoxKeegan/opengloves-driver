@@ -131,3 +131,15 @@ add_custom_command(
         $<TARGET_FILE:${OPENGLOVE_PROJECT}>
         $<TARGET_FILE_DIR:${OPENGLOVE_PROJECT}>/${DRIVER_NAME}/bin/${PLATFORM_NAME}${PROCESSOR_ARCH}/$<TARGET_FILE_NAME:${OPENGLOVE_PROJECT}>
 )
+
+# Headless test host that loads the driver like vrserver does (see tests/README.md)
+if(NOT WIN32)
+    option(OPENGLOVES_BUILD_TESTS "Build the mock vrserver test host" ON)
+    if(OPENGLOVES_BUILD_TESTS)
+        add_executable(mock_vrserver tests/mock_vrserver.cpp)
+        target_include_directories(mock_vrserver PRIVATE "${OPENVR_INCLUDE_DIR}" "${TINYGLTF_INCLUDE_DIR}")
+        target_link_libraries(mock_vrserver PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+        set_property(TARGET mock_vrserver PROPERTY CXX_STANDARD 20)
+        add_dependencies(mock_vrserver "${OPENGLOVE_PROJECT}" openglove_overlay)
+    endif()
+endif()

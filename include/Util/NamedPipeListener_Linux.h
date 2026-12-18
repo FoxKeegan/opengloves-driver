@@ -105,19 +105,30 @@ class NamedPipeListener : public IListener {
   // returns false if the client should be dropped
   bool ReadFromClient(Client& client) {
     char chunk[sizeof(T) * 8];
+    bool keep = true;
     while (true) {
       const ssize_t n = recv(client.fd, chunk, sizeof chunk, 0);
       if (n > 0) {
         client.buffer.insert(client.buffer.end(), chunk, chunk + n);
         continue;
       }
-      if (n == 0) return false;  // orderly shutdown
+      if (n == 0) {
+        // orderly shutdown; clients commonly connect, write one message and close, so still dispatch what we got
+        keep = false;
+        break;
+      }
       if (errno == EINTR) continue;
       if (errno == EAGAIN || errno == EWOULDBLOCK) break;
       LogError("Failed to read from client");
-      return false;
+      keep = false;
+      break;
     }
 
+    DispatchFrames(client);
+    return keep;
+  }
+
+  void DispatchFrames(Client& client) {
     size_t offset = 0;
     while (client.buffer.size() - offset >= sizeof(T)) {
       alignas(T) char message[sizeof(T)];
@@ -126,8 +137,6 @@ class NamedPipeListener : public IListener {
       offset += sizeof(T);
     }
     client.buffer.erase(client.buffer.begin(), client.buffer.begin() + static_cast<std::ptrdiff_t>(offset));
-
-    return true;
   }
 
   void ListenerThread() {
@@ -173,7 +182,10 @@ class NamedPipeListener : public IListener {
       if (pollFds[0].revents & POLLIN) {
         int clientFd;
         while ((clientFd = accept4(listenFd, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK)) >= 0) {
-          clients.push_back({clientFd, {}});
+          // read straight away: one-shot clients have often already written (and closed)
+          Client client{clientFd, {}};
+          if (ReadFromClient(client)) clients.push_back(std::move(client));
+          else close(clientFd);
         }
       }
     }

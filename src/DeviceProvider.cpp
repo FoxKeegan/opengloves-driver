@@ -1,5 +1,6 @@
 #include <DeviceProvider.h>
 
+#include <cstdlib>
 #include <string>
 
 #include "DeviceDriver/KnuckleDriver.h"
@@ -27,7 +28,11 @@ vr::EVRInitError DeviceProvider::Init(vr::IVRDriverContext* pDriverContext) {
   DriverLog("Built from: %s", commitHash.substr(0, 10).c_str());
 
   // Create background process for the overlay (used for finding controllers to bind to for tracking)
-  if (!CreateBackgroundProcess(GetOverlayExecutablePath())) {
+  // OPENGLOVES_DISABLE_OVERLAY=1 skips it (used by the headless test host so it can't attach to a running SteamVR)
+  const char* disableOverlay = std::getenv("OPENGLOVES_DISABLE_OVERLAY");
+  if (disableOverlay != nullptr && std::string(disableOverlay) == "1") {
+    DriverLog("Overlay disabled through OPENGLOVES_DISABLE_OVERLAY");
+  } else if (!CreateBackgroundProcess(GetOverlayExecutablePath())) {
     DriverLog("Could not create background process: %s", GetLastErrorAsString().c_str());
 
     return vr::VRInitError_Init_FileNotFound;

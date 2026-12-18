@@ -155,3 +155,9 @@ std::string StringFormat(const std::string& format, Args... args) {
 
   return std::string(buf.get(), buf.get() + size - 1);  // We don't want the '\0' inside
 }
+
+// These structs are sent raw over named pipes / unix sockets by external programs. Their layout must not change
+// between platforms or compilers (the sizes below are what MSVC produces for the Windows driver).
+static_assert(sizeof(VRInputDataVersion::v1) == 116, "VRInputDataVersion::v1 layout changed");
+static_assert(sizeof(VRInputDataVersion::v2) == 120, "VRInputDataVersion::v2 layout changed");
+static_assert(sizeof(VRFFBData) == 10, "VRFFBData layout changed");

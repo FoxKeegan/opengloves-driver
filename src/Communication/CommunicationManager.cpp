@@ -66,6 +66,9 @@ void CommunicationManager::ListenerThread(const std::function<void(VRInputData)>
       }
     }
 
+    // stopping (Disconnect() was called) rather than a device error
+    if (!threadActive_) break;
+
     LogMessage("Detected device error. Disconnecting socket and attempting reconnection...");
 
     if (DisconnectFromDevice()) {
